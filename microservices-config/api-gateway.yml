@@ -22,3 +22,13 @@ spring:
               uri: lb://department-service
               predicates:
                 - Path=/departments,/departments/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+
+  endpoint:
+    gateway:
+      access: read-only
