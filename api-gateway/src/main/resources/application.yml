@@ -1,0 +1,32 @@
+spring:
+  application:
+    # Service name advertised to Eureka.
+    name: api-gateway
+  cloud:
+    discovery:
+      # Set EUREKA_ENABLED=false to disable service discovery.
+      enabled: ${EUREKA_ENABLED:true}
+    gateway:
+      server:
+        webflux:
+          # Forward matching paths unchanged; lb:// resolves service instances via discovery.
+          routes:
+            - id: employee-service
+              uri: lb://employee-service
+              predicates:
+                # Match both the collection endpoint and its nested paths.
+                - Path=/employees,/employees/**
+            - id: department-service
+              uri: lb://department-service
+              predicates:
+                - Path=/departments,/departments/**
+
+server:
+  # Override with SERVER_PORT when running multiple local services.
+  port: ${SERVER_PORT:8080}
+
+eureka:
+  client:
+    service-url:
+      # Registry address; override for a remote Eureka server.
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}

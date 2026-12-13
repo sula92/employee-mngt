@@ -1,0 +1,20 @@
+spring:
+  application:
+    # Name of this application.
+    name: discovery-server
+
+server:
+  # Default Eureka dashboard and registry port; override with SERVER_PORT.
+  port: ${SERVER_PORT:8761}
+
+eureka:
+  instance:
+    # Use the server's reachable hostname when it is not local.
+    hostname: ${EUREKA_HOSTNAME:localhost}
+  client:
+    service-url:
+      # Point the standalone server at its own registry, not a peer.
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+    # A standalone registry does not register itself or fetch another registry.
+    register-with-eureka: false
+    fetch-registry: false
