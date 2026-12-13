@@ -87,6 +87,16 @@ Body: none.
 
 Expected: **200 OK** with the department object returned at creation.
 
+### List a department's employees
+
+**GET** `{{baseUrl}}/departments/{{departmentId}}/employees`  
+Body: none.
+
+Expected: **200 OK** and an array of matching employee objects, or `[]` if the
+department has no employees. An unknown department returns **404 Not Found**.
+The department service calls the employee service using Eureka discovery, so
+both services must be running.
+
 ### Update a department
 
 **PUT** `{{baseUrl}}/departments/{{departmentId}}`
@@ -119,6 +129,12 @@ the same ID returns 404.
 ## Employee API
 
 Create a department first and save its ID as `departmentId`.
+
+When creating or updating an employee, the employee service validates the
+department ID by calling the department service through load-balanced Feign
+and Eureka discovery. An unknown department returns **400 Bad Request** with
+`Department not found: <id>`. If the department service call fails, the employee
+is not saved or updated. Both services must be running and registered in Eureka.
 
 ### Create an employee
 
@@ -168,6 +184,32 @@ exist.
 Body: none.
 
 Expected: **200 OK** with the employee object returned at creation.
+
+### Get an employee with department details
+
+**GET** `{{baseUrl}}/employees/{{employeeId}}/details`
+
+Body: none. Expected: **200 OK**, for example:
+
+```json
+{
+  "employee": {
+    "id": "3e3df5cb-03d7-4959-b9d9-165583b249ee",
+    "firstName": "Alex",
+    "lastName": "Taylor",
+    "email": "alex.taylor@example.com",
+    "departmentId": "8e68048d-3488-4e1b-afb4-9c437f235ba4"
+  },
+  "department": {
+    "id": "8e68048d-3488-4e1b-afb4-9c437f235ba4",
+    "departmentName": "Engineering"
+  }
+}
+```
+
+The employee service fetches department details using a load-balanced WebClient
+and Eureka discovery. An unknown employee returns **404 Not Found**. A failed
+department lookup returns an error, not a partial employee response.
 
 ### List employees in a department
 

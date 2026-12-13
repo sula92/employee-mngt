@@ -1,22 +1,28 @@
 package com.idet.department.service;
 
 import com.idet.department.dto.DepartmentDTO;
+import com.idet.department.dto.EmployeeDTO;
 import com.idet.department.entity.Department;
 import com.idet.department.exception.DepartmentAlreadyExistsException;
 import com.idet.department.exception.DepartmentNotFoundException;
 import com.idet.department.repository.DepartmentRepository;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
+    private final RestClient employeeClient;
 
-    public DepartmentService(DepartmentRepository departmentRepository) {
+    public DepartmentService(DepartmentRepository departmentRepository, RestClient.Builder restClientBuilder) {
         this.departmentRepository = departmentRepository;
+        this.employeeClient = restClientBuilder.baseUrl("http://employee-service").build();
     }
 
     public DepartmentDTO saveDepartment(DepartmentDTO departmentDTO) {
@@ -46,6 +52,14 @@ public class DepartmentService {
 
     public DepartmentDTO getDepartment(String departmentId) {
         return getDepartmentById(departmentId);
+    }
+
+    public List<EmployeeDTO> getEmployeesByDepartment(String departmentId) {
+        getDepartmentById(departmentId);
+        return Objects.requireNonNull(employeeClient.get()
+                .uri("/employees/department/{departmentId}", departmentId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<EmployeeDTO>>() {}), "Employee service returned an empty response");
     }
 
     public List<DepartmentDTO> getAllDepartments() {

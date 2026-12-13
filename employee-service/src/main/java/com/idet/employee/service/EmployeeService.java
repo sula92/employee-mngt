@@ -1,22 +1,33 @@
 package com.idet.employee.service;
 
+import com.idet.employee.client.DepartmentClient;
+import com.idet.employee.dto.DepartmentDTO;
 import com.idet.employee.dto.EmployeeDTO;
+import com.idet.employee.dto.EmployeeDetailsDTO;
 import com.idet.employee.entity.Employee;
 import com.idet.employee.exception.EmployeeAlreadyExistsException;
 import com.idet.employee.exception.EmployeeNotFoundException;
 import com.idet.employee.repository.EmployeeRepository;
+import feign.FeignException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
+    private final DepartmentClient departmentClient;
+    private final WebClient departmentWebClient;
 
-    public EmployeeService(EmployeeRepository employeeRepository) {
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentClient departmentClient,
+                           WebClient.Builder webClientBuilder) {
         this.employeeRepository = employeeRepository;
+        this.departmentClient = departmentClient;
+        this.departmentWebClient = webClientBuilder.baseUrl("http://department-service").build();
     }
 
     public EmployeeDTO createEmployee(EmployeeDTO dto) {
@@ -32,6 +43,7 @@ public class EmployeeService {
                 .email(email)
                 .departmentId(normalizeRequired(dto.getDepartmentId(), "Department id"))
                 .build();
+        validateDepartment(employee.getDepartmentId());
         return toDTO(employeeRepository.save(employee));
     }
 
@@ -46,6 +58,16 @@ public class EmployeeService {
 
     public EmployeeDTO getEmployee(String employeeId) {
         return getEmployeeById(employeeId);
+    }
+
+    public EmployeeDetailsDTO getEmployeeDetails(String employeeId) {
+        EmployeeDTO employee = getEmployeeById(employeeId);
+        DepartmentDTO department = Objects.requireNonNull(departmentWebClient.get()
+                .uri("/departments/{departmentId}", employee.getDepartmentId())
+                .retrieve()
+                .bodyToMono(DepartmentDTO.class)
+                .block(), "Department service returned an empty response");
+        return new EmployeeDetailsDTO(employee, department);
     }
 
     public List<EmployeeDTO> getAllEmployees() {
@@ -73,10 +95,13 @@ public class EmployeeService {
             }
         });
 
+        String departmentId = normalizeRequired(dto.getDepartmentId(), "Department id");
+        validateDepartment(departmentId);
+
         employee.setFirstName(normalizeRequired(dto.getFirstName(), "First name"));
         employee.setLastName(normalizeRequired(dto.getLastName(), "Last name"));
         employee.setEmail(email);
-        employee.setDepartmentId(normalizeRequired(dto.getDepartmentId(), "Department id"));
+        employee.setDepartmentId(departmentId);
         return toDTO(employeeRepository.save(employee));
     }
 
@@ -89,6 +114,14 @@ public class EmployeeService {
 
     public void deleteEmployeeById(String employeeId) {
         deleteEmployee(employeeId);
+    }
+
+    private void validateDepartment(String departmentId) {
+        try {
+            departmentClient.getDepartment(departmentId);
+        } catch (FeignException.NotFound exception) {
+            throw new IllegalArgumentException("Department not found: " + departmentId, exception);
+        }
     }
 
     private String normalizeEmail(String email) {

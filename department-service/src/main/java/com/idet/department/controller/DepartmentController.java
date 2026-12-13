@@ -1,6 +1,7 @@
 package com.idet.department.controller;
 
 import com.idet.department.dto.DepartmentDTO;
+import com.idet.department.dto.EmployeeDTO;
 import com.idet.department.service.DepartmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,11 @@ public class DepartmentController {
     @GetMapping("/{departmentId}")
     public ResponseEntity<DepartmentDTO> getDepartment(@PathVariable String departmentId) {
         return ResponseEntity.ok(departmentService.getDepartmentById(departmentId));
+    }
+
+    @GetMapping("/{departmentId}/employees")
+    public ResponseEntity<List<EmployeeDTO>> getEmployeesByDepartment(@PathVariable String departmentId) {
+        return ResponseEntity.ok(departmentService.getEmployeesByDepartment(departmentId));
     }
 
     @PutMapping("/{departmentId}")
