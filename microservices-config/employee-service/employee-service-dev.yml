@@ -1,16 +1,12 @@
 server:
-  port: 8082
+  port: ${SERVER_PORT:8082}
 
 spring:
-  application:
-    name: employee-service
-
   datasource:
-    url: jdbc:postgresql://localhost:5432/employeedb
-    username: postgres
+    url: jdbc:postgresql://localhost:5432/employeedb_dev
+    username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
-
   jpa:
     hibernate:
       ddl-auto: update
@@ -19,7 +15,6 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
-
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
