@@ -10,16 +10,16 @@ spring:
   cloud:
     config:
       server:
-        git:
+        native:
+          search-locations:
+            - "${CONFIG_LOCATION:file:///C:/employee-mngt/microservices-config}"
+            - "${CONFIG_LOCATION:file:///C:/employee-mngt/microservices-config}/{application}"
           # Default Git branch
           default-label: main
           # Clone Git repository during startup
           clone-on-start: true
-        native:
-          # Shared files live in the root; {application} resolves to the requesting service's folder.
-          search-locations:
-            - "${CONFIG_LOCATION:file:///C:/employee-mngt/microservices-config}"
-            - "${CONFIG_LOCATION:file:///C:/employee-mngt/microservices-config}/{application}"
+          # The repo root is always searched; {application} adds the requesting service's folder.
+
 
 server:
   port: 8888

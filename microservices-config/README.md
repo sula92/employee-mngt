@@ -24,9 +24,9 @@ Placeholders such as `${DB_PASSWORD}` are resolved by each service, from real
 environment variables first and then from the `.env` file in the project root.
 Copy `.env.example` to `.env` to set them. `.env` is ignored by Git.
 
-The config server reads this folder through its `native` profile, which is
-already active. Set `CONFIG_LOCATION` to a `file:///` URL, without a trailing
-slash, if the project is not at `C:\employee-mngt`.
+The config server reads these files from the `main` branch of
+https://github.com/sula92/microservices-config, so changes take effect only
+after they are pushed there. Set `CONFIG_GIT_URI` to use a different repository.
 
 Check what a service receives at `http://localhost:8888/{application}/{profile}`,
 for example `http://localhost:8888/employee-service/dev`.
