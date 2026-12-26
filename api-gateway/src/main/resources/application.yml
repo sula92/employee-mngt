@@ -4,7 +4,10 @@ spring:
 
   # Import configuration from Config Server
   config:
-    import: "configserver:http://localhost:8888"
+    import:
+      - "optional:file:./.env[.properties]"
+      - "optional:file:../.env[.properties]"
+      - "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
 
 management:
   endpoints:

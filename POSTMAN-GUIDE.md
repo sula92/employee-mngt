@@ -136,6 +136,18 @@ and Eureka discovery. An unknown department returns **400 Bad Request** with
 `Department not found: <id>`. If the department service call fails, the employee
 is not saved or updated. Both services must be running and registered in Eureka.
 
+Department validation uses `@CircuitBreaker`, `@RateLimiter` and `@Bulkhead` on
+`DepartmentClient`; limits apply per employee-service instance. Connection and read timeouts are two seconds each. Five or more
+recent calls with at least 50% failures open the circuit for ten seconds; two
+successful trial calls close it again. A missing department does not count as a
+failure. When the call fails, the circuit is open or ten
+validations are already running, create and update return
+**503 Service Unavailable** without writing. After 20 validation attempts per
+second per instance, additional attempts return **429 Too Many Requests**
+without waiting or writing. The settings are under `resilience4j` in
+employee-service's `application.yml`.
+These protections apply to validation, not the employee details endpoint.
+
 ### Create an employee
 
 **POST** `{{baseUrl}}/employees`
@@ -324,8 +336,8 @@ If the gateway has no registered instance of the requested service, it returns
 
 - IDs are generated when omitted on creation; an `id` can also be supplied.
   Update requests use the ID in the URL.
-- The employee service stores `departmentId` as a string and does not check
-  that the department exists. Deleting a department does not delete or update
-  its employees. Delete test employees before deleting their department.
+- The employee service stores `departmentId` as a string and validates the
+  department on create and update. Deleting a department does not delete or
+  update its employees. Delete test employees before deleting their department.
 - These endpoints do not implement authentication or authorization. Use a
   trusted development environment.

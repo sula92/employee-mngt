@@ -2,6 +2,8 @@ package com.idet.employee;
 
 import com.idet.employee.entity.Employee;
 import com.idet.employee.repository.EmployeeRepository;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,14 +33,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ActiveProfiles("test")
 class EmployeeDepartmentValidationTests {
 
+    private static final AtomicInteger departmentRequests = new AtomicInteger();
     private static final DisposableServer departmentService = HttpServer.create().host("127.0.0.1").port(0)
             .handle((request, response) -> {
+                departmentRequests.incrementAndGet();
                 if (request.method().name().equals("GET") && request.uri().equals("/departments/engineering")) {
                     return response.header("Content-Type", "application/json")
                             .sendString(Mono.just("{\"id\":\"engineering\",\"departmentName\":\"Engineering\"}"));
                 }
                 if (request.uri().equals("/departments/empty")) {
                     return response.status(200).send();
+                }
+                if (request.uri().equals("/departments/slow")) {
+                    return response.sendString(Mono.delay(Duration.ofSeconds(2)).thenReturn("{}"));
                 }
                 return response.status(request.uri().equals("/departments/missing") ? 404 : 503).send();
             }).bindNow();
@@ -47,16 +56,26 @@ class EmployeeDepartmentValidationTests {
     @Autowired
     private EmployeeRepository employeeRepository;
 
+    private CircuitBreaker circuitBreaker;
+
+    @Autowired
+    void setCircuitBreaker(CircuitBreakerRegistry registry) {
+        circuitBreaker = registry.circuitBreaker("department-service");
+    }
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("spring.cloud.discovery.enabled", () -> true);
         registry.add("spring.cloud.discovery.client.simple.instances.department-service[0].uri",
                 () -> "http://localhost:" + departmentService.port());
+        registry.add("spring.cloud.openfeign.client.config.department-service.readTimeout", () -> 500);
     }
 
     @BeforeEach
     void clearEmployees() {
         employeeRepository.deleteAll();
+        circuitBreaker.reset();
+        departmentRequests.set(0);
     }
 
     @AfterAll
@@ -88,8 +107,48 @@ class EmployeeDepartmentValidationTests {
     @ValueSource(strings = {"POST", "PUT"})
     void doesNotWriteWhenDepartmentServiceFails(String method) throws Exception {
         prepareUpdate(method);
-        assertEquals(500, save(method, "unavailable").statusCode());
+        HttpResponse<String> response = save(method, "unavailable");
+        assertEquals(503, response.statusCode());
+        assertTrue(response.body().contains("Department service is unavailable"));
         assertUnchanged(method);
+    }
+
+    @Test
+    void opensCircuitAndRecoversAfterSuccessfulHalfOpenCalls() throws Exception {
+        assertEquals(201, save("POST", "engineering").statusCode());
+        assertEquals(200, save("PUT", "engineering").statusCode());
+        for (int i = 0; i < 2; i++) {
+            assertEquals(503, save("PUT", "unavailable").statusCode());
+        }
+        assertEquals(CircuitBreaker.State.CLOSED, circuitBreaker.getState());
+        assertEquals(503, save("PUT", "unavailable").statusCode());
+        assertEquals(CircuitBreaker.State.OPEN, circuitBreaker.getState());
+        assertEquals(503, save("PUT", "engineering").statusCode());
+        assertEquals(5, departmentRequests.get());
+        assertEquals("engineering", employeeRepository.findById("emp-1").orElseThrow().getDepartmentId());
+
+        Thread.sleep(Duration.ofMillis(10100));
+        assertEquals(200, save("PUT", "engineering").statusCode());
+        assertEquals(200, save("PUT", "engineering").statusCode());
+        assertEquals(CircuitBreaker.State.CLOSED, circuitBreaker.getState());
+        assertEquals(7, departmentRequests.get());
+    }
+
+    @Test
+    void missingDepartmentsDoNotCountAsCircuitFailures() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            assertEquals(400, save("POST", "missing").statusCode());
+        }
+        assertEquals(CircuitBreaker.State.CLOSED, circuitBreaker.getState());
+        assertEquals(0, circuitBreaker.getMetrics().getNumberOfBufferedCalls());
+        assertEquals(201, save("POST", "engineering").statusCode());
+    }
+
+    @Test
+    void timesOutSlowDepartmentValidationWithoutSaving() throws Exception {
+        assertEquals(503, save("POST", "slow").statusCode());
+        assertEquals(1, circuitBreaker.getMetrics().getNumberOfFailedCalls());
+        assertEquals(0, employeeRepository.count());
     }
 
     @ParameterizedTest
