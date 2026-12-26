@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: employee-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  config:
+    import:
+      - "optional:file:./.env[.properties]"
+      - "optional:file:../.env[.properties]"
+      - "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  cloud:
+    openfeign:
+      client:
+        config:
+          department-service:
+            connectTimeout: 2000
+            readTimeout: 2000
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      department-service:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+        # Not signs that department-service is failing.
+        ignore-exceptions:
+          - feign.FeignException$NotFound
+          - io.github.resilience4j.ratelimiter.RequestNotPermitted
+          - io.github.resilience4j.bulkhead.BulkheadFullException
+  ratelimiter:
+    instances:
+      department-service:
+        limit-for-period: 20
+        limit-refresh-period: 1s
+        timeout-duration: 0s
+  bulkhead:
+    instances:
+      department-service:
+        max-concurrent-calls: 10
+        max-wait-duration: 0s

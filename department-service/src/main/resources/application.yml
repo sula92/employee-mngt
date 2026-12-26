@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: department-service
+  config:
+    import:
+      - "optional:file:./.env[.properties]"
+      - "optional:file:../.env[.properties]"
+      - "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"

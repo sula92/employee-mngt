@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: config-server
+  profiles:
+    active: native
+  config:
+    import:
+      - "optional:file:./.env[.properties]"
+      - "optional:file:../.env[.properties]"
+  cloud:
+    config:
+      server:
+        git:
+          # Default Git branch
+          default-label: main
+          # Clone Git repository during startup
+          clone-on-start: true
+        native:
+          # Shared files live in the root; {application} resolves to the requesting service's folder.
+          search-locations:
+            - "${CONFIG_LOCATION:file:///C:/employee-mngt/microservices-config}"
+            - "${CONFIG_LOCATION:file:///C:/employee-mngt/microservices-config}/{application}"
+
+server:
+  port: 8888
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
