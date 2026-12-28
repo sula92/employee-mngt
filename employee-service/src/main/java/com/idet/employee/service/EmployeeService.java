@@ -1,6 +1,7 @@
 package com.idet.employee.service;
 
-import com.idet.employee.client.DepartmentClient;
+import com.idet.employee.client.DepartmentDetailsClient;
+import com.idet.employee.client.DepartmentValidator;
 import com.idet.employee.dto.DepartmentDTO;
 import com.idet.employee.dto.EmployeeDTO;
 import com.idet.employee.dto.EmployeeDetailsDTO;
@@ -10,24 +11,24 @@ import com.idet.employee.exception.EmployeeNotFoundException;
 import com.idet.employee.repository.EmployeeRepository;
 import feign.FeignException;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 
 @Service
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
-    private final DepartmentClient departmentClient;
-    private final WebClient departmentWebClient;
+    private final DepartmentValidator departmentValidator;
+    private final DepartmentDetailsClient departmentDetailsClient;
 
-    public EmployeeService(EmployeeRepository employeeRepository, DepartmentClient departmentClient,
-                           WebClient.Builder webClientBuilder) {
+    public EmployeeService(EmployeeRepository employeeRepository, DepartmentValidator departmentValidator,
+                           DepartmentDetailsClient departmentDetailsClient) {
         this.employeeRepository = employeeRepository;
-        this.departmentClient = departmentClient;
-        this.departmentWebClient = webClientBuilder.baseUrl("http://department-service").build();
+        this.departmentValidator = departmentValidator;
+        this.departmentDetailsClient = departmentDetailsClient;
     }
 
     public EmployeeDTO createEmployee(EmployeeDTO dto) {
@@ -45,6 +46,7 @@ public class EmployeeService {
                 .build();
         validateDepartment(employee.getDepartmentId());
         return toDTO(employeeRepository.save(employee));
+
     }
 
     public EmployeeDTO saveEmployee(EmployeeDTO dto) {
@@ -62,11 +64,9 @@ public class EmployeeService {
 
     public EmployeeDetailsDTO getEmployeeDetails(String employeeId) {
         EmployeeDTO employee = getEmployeeById(employeeId);
-        DepartmentDTO department = Objects.requireNonNull(departmentWebClient.get()
-                .uri("/departments/{departmentId}", employee.getDepartmentId())
-                .retrieve()
-                .bodyToMono(DepartmentDTO.class)
-                .block(), "Department service returned an empty response");
+        DepartmentDTO department =         Objects.requireNonNull(
+                        departmentDetailsClient.getDepartment(employee.getDepartmentId()).block(),
+                        "Department service returned an empty response");
         return new EmployeeDetailsDTO(employee, department);
     }
 
@@ -118,9 +118,15 @@ public class EmployeeService {
 
     private void validateDepartment(String departmentId) {
         try {
-            departmentClient.getDepartment(departmentId);
-        } catch (FeignException.NotFound exception) {
-            throw new IllegalArgumentException("Department not found: " + departmentId, exception);
+            departmentValidator.validate(departmentId).join();
+        } catch (CompletionException exception) {
+            if (exception.getCause() instanceof FeignException.NotFound notFound) {
+                throw new IllegalArgumentException("Department not found: " + departmentId, notFound);
+            }
+            if (exception.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw exception;
         }
     }
 

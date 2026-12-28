@@ -85,6 +85,11 @@ class DepartmentValidationRateLimitTests {
         assertEquals(429, create.statusCode());
         assertEquals(429, update.statusCode());
         assertTrue(create.body().contains("Too many department requests"));
+        HttpResponse<String> details = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/employees/existing/details"))
+                        .GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(429, details.statusCode());
         assertEquals(2, departmentRequests.get());
         assertEquals(0, circuitBreakers.circuitBreaker("department-service").getMetrics().getNumberOfBufferedCalls());
         assertEquals(1, employeeRepository.count());

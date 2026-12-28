@@ -56,10 +56,12 @@ public class DepartmentService {
 
     public List<EmployeeDTO> getEmployeesByDepartment(String departmentId) {
         getDepartmentById(departmentId);
-        return Objects.requireNonNull(employeeClient.get()
+        return Objects.requireNonNull(
+                employeeClient.get()
                 .uri("/employees/department/{departmentId}", departmentId)
                 .retrieve()
-                .body(new ParameterizedTypeReference<List<EmployeeDTO>>() {}), "Employee service returned an empty response");
+                .body(new ParameterizedTypeReference<List<EmployeeDTO>>() {}), "Employee service returned an empty response"
+        );
     }
 
     public List<DepartmentDTO> getAllDepartments() {

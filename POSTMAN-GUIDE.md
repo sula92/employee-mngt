@@ -136,17 +136,21 @@ and Eureka discovery. An unknown department returns **400 Bad Request** with
 `Department not found: <id>`. If the department service call fails, the employee
 is not saved or updated. Both services must be running and registered in Eureka.
 
-Department validation uses `@CircuitBreaker`, `@RateLimiter` and `@Bulkhead` on
-`DepartmentClient`; limits apply per employee-service instance. Connection and read timeouts are two seconds each. Five or more
+Department validation uses `@CircuitBreaker`, `@RateLimiter`, `@TimeLimiter` and
+`@Bulkhead` on `DepartmentValidator`; limits apply per employee-service instance.
+Connection and read timeouts are two seconds each, and the time limiter caps the
+whole call at three seconds. Five or more
 recent calls with at least 50% failures open the circuit for ten seconds; two
 successful trial calls close it again. A missing department does not count as a
-failure. When the call fails, the circuit is open or ten
+failure. When the call fails or times out, the circuit is open or ten
 validations are already running, create and update return
 **503 Service Unavailable** without writing. After 20 validation attempts per
 second per instance, additional attempts return **429 Too Many Requests**
 without waiting or writing. The settings are under `resilience4j` in
 employee-service's `application.yml`.
-These protections apply to validation, not the employee details endpoint.
+The employee details endpoint has the same protections on
+`DepartmentDetailsClient`. Both use the `department-service` instances, so they
+share the circuit, rate limit and concurrency limit.
 
 ### Create an employee
 
@@ -221,7 +225,9 @@ Body: none. Expected: **200 OK**, for example:
 
 The employee service fetches department details using a load-balanced WebClient
 and Eureka discovery. An unknown employee returns **404 Not Found**. A failed
-department lookup returns an error, not a partial employee response.
+department lookup returns an error, not a partial employee response: **503 Service
+Unavailable** if the call fails, times out, or is blocked by the circuit or
+concurrency limit, and **429 Too Many Requests** over the rate limit.
 
 ### List employees in a department
 

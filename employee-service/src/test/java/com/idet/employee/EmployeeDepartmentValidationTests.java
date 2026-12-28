@@ -175,10 +175,24 @@ class EmployeeDepartmentValidationTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "unavailable", "empty"})
+    @ValueSource(strings = {"missing", "empty"})
     void doesNotReturnPartialDetailsWhenDepartmentLookupFails(String departmentId) throws Exception {
         createEmployee(departmentId);
         assertEquals(500, get("/employees/emp-1/details").statusCode());
+        assertEquals(0, circuitBreaker.getMetrics().getNumberOfFailedCalls());
+    }
+
+    @Test
+    void opensCircuitWhenDepartmentDetailsLookupsFail() throws Exception {
+        createEmployee("unavailable");
+        for (int i = 0; i < 5; i++) {
+            HttpResponse<String> response = get("/employees/emp-1/details");
+            assertEquals(503, response.statusCode());
+            assertTrue(response.body().contains("Department service is unavailable"));
+        }
+        assertEquals(CircuitBreaker.State.OPEN, circuitBreaker.getState());
+        assertEquals(503, get("/employees/emp-1/details").statusCode());
+        assertEquals(5, departmentRequests.get());
     }
 
     @Test

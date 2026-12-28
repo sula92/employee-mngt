@@ -28,6 +28,7 @@ resilience4j:
         # Not signs that department-service is failing.
         ignore-exceptions:
           - feign.FeignException$NotFound
+          - org.springframework.web.reactive.function.client.WebClientResponseException$NotFound
           - io.github.resilience4j.ratelimiter.RequestNotPermitted
           - io.github.resilience4j.bulkhead.BulkheadFullException
   ratelimiter:
@@ -36,8 +37,30 @@ resilience4j:
         limit-for-period: 20
         limit-refresh-period: 1s
         timeout-duration: 0s
+  timelimiter:
+    instances:
+      department-service:
+        # Caps the whole call; connect and read timeouts together can take 4s.
+        timeout-duration: 3s
   bulkhead:
     instances:
       department-service:
         max-concurrent-calls: 10
         max-wait-duration: 0s
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers,circuitbreakerevents
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+  health:
+    circuitbreakers:
+      enabled: true
+
+
